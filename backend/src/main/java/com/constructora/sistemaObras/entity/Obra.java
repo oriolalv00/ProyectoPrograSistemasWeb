@@ -1,6 +1,7 @@
 package com.constructora.sistemaObras.entity;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
@@ -12,15 +13,17 @@ public class Obra {
     @Column(name = "id_obra")
     private Integer idObra;
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "id_usuario_cliente", nullable = false)
-    private Usuario usuarioCliente;
+    @Column(name = "id_usuario_cliente", nullable = false)
+    private Integer idUsuarioCliente;
 
     @Column(name = "nombre", nullable = false, length = 150)
     private String nombre;
 
     @Column(name = "descripcion", nullable = false, length = 1000)
     private String descripcion;
+
+    @Column(name = "porcentaje_avance", nullable = false, precision = 5, scale = 2)
+    private BigDecimal porcentajeAvance = BigDecimal.ZERO;
 
     @Column(name = "calle_numero", nullable = false, length = 150)
     private String calleNumero;
@@ -46,9 +49,8 @@ public class Obra {
     @Column(name = "fecha_fin_estimada", nullable = false)
     private LocalDate fechaFinEstimada;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "estatus", columnDefinition = "ENUM('EN_PLANIFICACION','ACTIVA','PAUSADA','TERMINADA','CANCELADA')")
-    private EstadoObra estatus = EstadoObra.EN_PLANIFICACION;
+    @Column(name = "estatus", length = 30)
+    private String estatus = "EN_PLANIFICACION";
 
     public Obra() {
     }
@@ -61,12 +63,12 @@ public class Obra {
         this.idObra = idObra;
     }
 
-    public Usuario getUsuarioCliente() {
-        return usuarioCliente;
+    public Integer getIdUsuarioCliente() {
+        return idUsuarioCliente;
     }
 
-    public void setUsuarioCliente(Usuario usuarioCliente) {
-        this.usuarioCliente = usuarioCliente;
+    public void setIdUsuarioCliente(Integer idUsuarioCliente) {
+        this.idUsuarioCliente = idUsuarioCliente;
     }
 
     public String getNombre() {
@@ -83,6 +85,14 @@ public class Obra {
 
     public void setDescripcion(String descripcion) {
         this.descripcion = descripcion;
+    }
+
+    public BigDecimal getPorcentajeAvance() {
+        return porcentajeAvance;
+    }
+
+    public void setPorcentajeAvance(BigDecimal porcentajeAvance) {
+        this.porcentajeAvance = porcentajeAvance;
     }
 
     public String getCalleNumero() {
@@ -117,9 +127,13 @@ public class Obra {
         this.municipio = municipio;
     }
 
-    public String getEstado() { return estado; }
+    public String getEstado() {
+        return estado;
+    }
 
-    public void setEstado(String estado) { this.estado = estado; }
+    public void setEstado(String estado) {
+        this.estado = estado;
+    }
 
     public String getCodigoPostal() {
         return codigoPostal;
@@ -145,7 +159,11 @@ public class Obra {
         this.fechaFinEstimada = fechaFinEstimada;
     }
 
-    public EstadoObra getEstatus() { return estatus; }
+    public String getEstatus() {
+        return estatus;
+    }
 
-    public void setEstatus(EstadoObra estatus) { this.estatus = estatus; }
+    public void setEstatus(String estatus) {
+        this.estatus = estatus;
+    }
 }

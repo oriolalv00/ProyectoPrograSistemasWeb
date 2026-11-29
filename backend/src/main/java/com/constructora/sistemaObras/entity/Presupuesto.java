@@ -13,8 +13,8 @@ public class Presupuesto {
     @Column(name = "id_presupuesto")
     private Integer idPresupuesto;
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "id_obra", nullable = false)
+    @OneToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "id_obra", nullable = false, unique = true)
     private Obra obra;
 
     @Column(name = "monto_total", nullable = false, precision = 15, scale = 2)

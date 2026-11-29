@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -27,5 +28,10 @@ public class PresupuestoController {
     @PostMapping("/obra/{idObra}")
     public ResponseEntity<Presupuesto> crearPorObra(@PathVariable Integer idObra, @RequestBody Presupuesto presupuesto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(presupuestoService.crearPresupuesto(idObra, presupuesto));
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<Presupuesto> actualizarMonto(@PathVariable Integer id, @RequestParam BigDecimal montoTotal) {
+        return ResponseEntity.ok(presupuestoService.actualizarMonto(id, montoTotal));
     }
 }
