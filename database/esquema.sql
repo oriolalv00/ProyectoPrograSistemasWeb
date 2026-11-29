@@ -40,6 +40,7 @@ CREATE TABLE obra (
     id_usuario_cliente INT NOT NULL COMMENT 'Llave foránea al cliente',
     nombre VARCHAR(150) NOT NULL,
     descripcion   VARCHAR(1000) NOT NULL COMMENT 'Limitado a 1000 chars para proteger memoria temporal',
+    porcentaje_avance DECIMAL(5,2) NOT NULL DEFAULT 0.00,
     calle_numero VARCHAR(150) NOT NULL,
     colonia_coto VARCHAR(100),
     ciudad VARCHAR(100) NOT NULL,
@@ -60,7 +61,7 @@ CREATE TABLE presupuesto (
     id_obra INT NOT NULL UNIQUE COMMENT 'Relación 1 a 1: Una obra tiene un presupuesto maestro',
     monto_total DECIMAL(15,2) NOT NULL COMMENT 'El costo total proyectado de la obra',
     fecha_aprobacion DATE,
-    estatus ENUM('BORRADOR', 'APROBADO', 'MODIFICADO') DEFAULT 'BORRADOR',
+    estatus ENUM('BORRADOR', 'APROBADO', 'MODIFICADO', 'RECHAZADO') NOT NULL,
     CONSTRAINT fk_presupuesto_obra FOREIGN KEY (id_obra)
         REFERENCES obra(id_obra)
         ON DELETE RESTRICT ON UPDATE CASCADE

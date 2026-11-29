@@ -1,12 +1,12 @@
 package com.constructora.sistemaObras.controller;
 
-import com.constructora.sistemaObras.entity.EstadoObra;
 import com.constructora.sistemaObras.entity.Obra;
 import com.constructora.sistemaObras.service.ObraService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -31,7 +31,12 @@ public class ObraController {
     }
 
     @PatchMapping("/{id}/estado")
-    public ResponseEntity<Obra> cambiarEstado(@PathVariable Integer id, @RequestParam EstadoObra estado) {
+    public ResponseEntity<Obra> cambiarEstado(@PathVariable Integer id, @RequestParam String estado) {
         return ResponseEntity.ok(obraService.cambiarEstado(id, estado));
+    }
+
+    @PatchMapping("/{id}/avance")
+    public ResponseEntity<Obra> actualizarAvance(@PathVariable Integer id, @RequestParam BigDecimal porcentaje) {
+        return ResponseEntity.ok(obraService.actualizarAvance(id, porcentaje));
     }
 }
