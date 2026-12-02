@@ -95,13 +95,11 @@ export const apiService = {
       rol: { idRol: rolObj.idRol, nombre: rolObj.nombre },
       nombre1,
       nombre2,
-      nombre: [nombre1, nombre2].filter(Boolean).join(" "),
       apellidoPaterno: datosUsuario.apellidoPaterno.trim(),
       apellidoMaterno: datosUsuario.apellidoMaterno ? datosUsuario.apellidoMaterno.trim() : null,
       correo: datosUsuario.correo.trim(),
       password: datosUsuario.password,
       rfc: datosUsuario.rfc.trim().toUpperCase(),
-      telefono: datosUsuario.telefono ? datosUsuario.telefono.trim() : null,
       isActivo: true
     };
 
@@ -133,20 +131,15 @@ export const apiService = {
 
   async crearCuentaBancaria(datosCuenta) {
     const nombreBanco = (datosCuenta.nombreBanco || datosCuenta.banco || "").trim();
-    if (!nombreBanco || !datosCuenta.numeroCuenta || !datosCuenta.clabe || !datosCuenta.titular) {
-      throw new Error("Todos los datos de la cuenta bancaria son obligatorios.");
-    }
-    if (datosCuenta.clabe.trim().length !== 18) {
-      throw new Error("La CLABE interbancaria debe contener exactamente 18 dígitos.");
+    const numeroCuenta = (datosCuenta.numeroCuenta || "").trim();
+
+    if (!nombreBanco || !numeroCuenta) {
+      throw new Error("La institución bancaria y el número de cuenta son obligatorios.");
     }
 
     const payloadCuenta = {
       nombreBanco,
-      banco: nombreBanco,
-      numeroCuenta: datosCuenta.numeroCuenta.trim(),
-      clabe: datosCuenta.clabe.trim(),
-      titular: datosCuenta.titular.trim(),
-      saldoActual: Number(datosCuenta.saldoActual || 0),
+      numeroCuenta,
       isActivo: true
     };
 
@@ -166,7 +159,7 @@ export const apiService = {
   },
 
   // ==========================================================================
-  // 3. OBRAS -> /api/obras (estado = ubicación/entidad federativa; estatus = estado operativo)
+  // 3. OBRAS -> /api/obras
   // ==========================================================================
   async getObras() {
     try {
@@ -178,6 +171,7 @@ export const apiService = {
 
   async crearObra(datosObra) {
     if (
+        !datosObra.idUsuarioCliente ||
         !datosObra.nombre || !datosObra.descripcion || !datosObra.calleNumero ||
         !datosObra.ciudad || !datosObra.municipio || !datosObra.codigoPostal ||
         !datosObra.fechaInicio || !datosObra.fechaFinEstimada
@@ -189,14 +183,16 @@ export const apiService = {
       throw new Error("La fecha de fin estimada no puede ser anterior a la fecha de inicio.");
     }
 
-    const cliente = mockDB.usuarios.find(
-        (u) => u.idUsuario === Number(datosObra.idUsuarioCliente)
-    );
+    const avanceInicial = Number(datosObra.porcentajeAvance || 0);
+    if (avanceInicial < 0 || avanceInicial > 100) {
+      throw new Error("El porcentaje de avance inicial debe estar entre 0 y 100.");
+    }
 
     const payloadBackend = {
-      usuarioCliente: cliente ? { idUsuario: cliente.idUsuario } : null,
+      idUsuarioCliente: Number(datosObra.idUsuarioCliente),
       nombre: datosObra.nombre.trim(),
       descripcion: datosObra.descripcion.trim(),
+      porcentajeAvance: avanceInicial,
       calleNumero: datosObra.calleNumero.trim(),
       coloniaCoto: datosObra.coloniaCoto ? datosObra.coloniaCoto.trim() : null,
       ciudad: datosObra.ciudad.trim(),
@@ -219,13 +215,7 @@ export const apiService = {
       }
       const nuevaObraMock = {
         ...payloadBackend,
-        idObra: Date.now(),
-        usuarioCliente: cliente || {
-          idUsuario: Number(datosObra.idUsuarioCliente) || 3,
-          nombre: "Cliente",
-          apellidoPaterno: "Demo",
-          rfc: "XAXX010101000"
-        }
+        idObra: Date.now()
       };
       mockDB.obras.push(nuevaObraMock);
       return simularPeticionHttp(nuevaObraMock);
@@ -248,8 +238,29 @@ export const apiService = {
     }
   },
 
+  async actualizarAvanceObra(idObra, porcentaje) {
+    const valor = Number(porcentaje);
+    if (Number.isNaN(valor) || valor < 0 || valor > 100) {
+      throw new Error("El porcentaje de avance debe estar entre 0 y 100.");
+    }
+
+    try {
+      return await fetchBackend(`/obras/${idObra}/avance?porcentaje=${encodeURIComponent(valor)}`, {
+        method: "PATCH"
+      });
+    } catch (err) {
+      if (!err.message.includes("Failed to fetch")) {
+        throw err;
+      }
+      const obra = mockDB.obras.find((o) => o.idObra === Number(idObra));
+      if (!obra) throw new Error("Obra no encontrada.");
+      obra.porcentajeAvance = valor;
+      return simularPeticionHttp(obra);
+    }
+  },
+
   // ==========================================================================
-  // 4. PRESUPUESTOS -> /api/presupuestos (estatus: APROBADO | BORRADOR)
+  // 4. PRESUPUESTOS -> /api/presupuestos
   // ==========================================================================
   async getPresupuestos() {
     try {
@@ -304,6 +315,28 @@ export const apiService = {
       };
       mockDB.presupuestos.push(nuevoPresupuesto);
       return simularPeticionHttp(nuevoPresupuesto);
+    }
+  },
+
+  async actualizarMontoPresupuesto(idPresupuesto, montoTotal) {
+    const montoNum = Number(montoTotal);
+    if (!montoNum || montoNum <= 0) {
+      throw new Error("El nuevo monto del presupuesto debe ser mayor a $0.00.");
+    }
+
+    try {
+      return await fetchBackend(`/presupuestos/${idPresupuesto}?montoTotal=${encodeURIComponent(montoNum)}`, {
+        method: "PATCH"
+      });
+    } catch (err) {
+      if (!err.message.includes("Failed to fetch")) {
+        throw err;
+      }
+      const pres = mockDB.presupuestos.find((p) => p.idPresupuesto === Number(idPresupuesto));
+      if (!pres) throw new Error("Presupuesto no encontrado.");
+      pres.montoTotal = montoNum;
+      pres.estatus = "MODIFICADO";
+      return simularPeticionHttp(pres);
     }
   },
 
@@ -391,7 +424,7 @@ export const apiService = {
   },
 
   // ==========================================================================
-  // 6. INGRESOS -> /api/ingresos (estatus: CONCILIADO | PENDIENTE)
+  // 6. INGRESOS -> /api/ingresos
   // ==========================================================================
   async getIngresos() {
     try {
@@ -445,7 +478,6 @@ export const apiService = {
         cuentaBancaria: {
           idCuenta: cuenta.idCuenta,
           nombreBanco: cuenta.nombreBanco || cuenta.banco,
-          banco: cuenta.nombreBanco || cuenta.banco,
           numeroCuenta: cuenta.numeroCuenta
         },
         ...payloadBackend
