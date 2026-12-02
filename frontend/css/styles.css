@@ -764,3 +764,70 @@ body {
         grid-template-columns: 1fr;
     }
 }
+/* ============================================================================
+   8. BARRAS DE AVANCE FÍSICO VS. FINANCIERO Y CONTROLES INLINE
+   ============================================================================ */
+.progress-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 170px;
+}
+
+.progress-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.progress-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--color-text-muted);
+}
+
+.progress-track {
+    width: 100%;
+    height: 7px;
+    background-color: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.progress-fill-fisico {
+    height: 100%;
+    background-color: var(--color-amber);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+
+.progress-fill-financiero {
+    height: 100%;
+    background-color: #15803d;
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+
+.progress-fill-excedido {
+    height: 100%;
+    background-color: #b91c1c;
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+
+.inline-action-group {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.inline-number-input {
+    width: 95px;
+    padding: 0.3rem 0.45rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    font-family: inherit;
+}

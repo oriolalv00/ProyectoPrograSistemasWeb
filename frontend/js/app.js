@@ -2,51 +2,15 @@ import { apiService } from "./apiService.js";
 
 let usuarioActual = null;
 
-const CODIGOS_BANCO_CLABE = {
-  "002": "Banco Nacional de México (Citibanamex)",
-  "012": "BBVA México",
-  "014": "Banco Santander México",
-  "019": "Banjército",
-  "021": "HSBC México",
-  "030": "BanBajío",
-  "036": "Inbursa",
-  "044": "Scotiabank México",
-  "058": "Banregio",
-  "059": "Invex",
-  "060": "Bansi",
-  "062": "Afirme",
-  "072": "Banorte",
-  "102": "The Bank of Tokyo-Mitsubishi UFJ",
-  "106": "Bank of America México",
-  "108": "MUFG Bank México",
-  "112": "Banco Ve Por Más (BX+)",
-  "124": "Deutsche Bank México",
-  "126": "Banco Azteca",
-  "127": "Banco Azteca",
-  "128": "Autofin México",
-  "130": "Compartamos Banco",
-  "132": "Multiva",
-  "133": "Actinver",
-  "137": "BanCoppel",
-  "138": "ABC Capital",
-  "140": "Consubanco",
-  "143": "Inmobiliario Mexicano",
-  "145": "Banco Base",
-  "148": "Banco Pagatodo",
-  "152": "Banco Forjadores",
-  "156": "Sabadell",
-  "166": "Bansefi / Banco del Bienestar",
-  "168": "Banco Famsa",
-  "646": "STP (Sistema de Transferencias y Pagos)",
-  "659": "Opciones Empresariales del Noreste (ASP)",
-  "722": "Mercado Pago W"
-};
-
 function formatearMoneda(valor) {
   return Number(valor || 0).toLocaleString("es-MX", {
     style: "currency",
     currency: "MXN"
   });
+}
+
+function formatearPorcentaje(valor) {
+  return `${Number(valor || 0).toFixed(1)}%`;
 }
 
 function filtrarObrasPorUsuario(obras) {
@@ -63,6 +27,36 @@ function filtrarObrasPorUsuario(obras) {
 function obtenerNombreUsuario(u) {
   const nombres = [u.nombre1, u.nombre2].filter(Boolean).join(" ") || u.nombre || "";
   return `${nombres} ${u.apellidoPaterno || ""} ${u.apellidoMaterno || ""}`.trim();
+}
+
+function construirBarrasComparativas(avanceFisicoRaw, ejercido, montoPresupuesto) {
+  const fisico = Math.max(0, Math.min(100, Number(avanceFisicoRaw || 0)));
+  const financieroReal = montoPresupuesto > 0 ? (ejercido / montoPresupuesto) * 100 : 0;
+  const financieroBarra = Math.max(0, Math.min(100, financieroReal));
+  const claseFinanciero = financieroReal > 100 ? "progress-fill-excedido" : "progress-fill-financiero";
+
+  return `
+    <div class="progress-stack">
+      <div class="progress-row">
+        <div class="progress-meta">
+          <span>Físico</span>
+          <span>${formatearPorcentaje(fisico)}</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill-fisico" style="width: ${fisico}%;"></div>
+        </div>
+      </div>
+      <div class="progress-row">
+        <div class="progress-meta">
+          <span>Financiero</span>
+          <span>${montoPresupuesto > 0 ? formatearPorcentaje(financieroReal) : "N/A"}</span>
+        </div>
+        <div class="progress-track">
+          <div class="${claseFinanciero}" style="width: ${financieroBarra}%;"></div>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -244,7 +238,7 @@ function cambiarVista(idVista) {
 }
 
 // ============================================================================
-// 2. VISTA 1: TABLERO GENERAL
+// 2. VISTA 1: TABLERO GENERAL (CON COMPARATIVA FÍSICA VS. FINANCIERA)
 // ============================================================================
 async function renderizarDashboard() {
   const mount = document.getElementById("dashboard-mount");
@@ -278,21 +272,23 @@ async function renderizarDashboard() {
   const filasResumen = obras
       .map((o) => {
         const pres = presupuestosVisibles.find((p) => Number(p.obra?.idObra) === Number(o.idObra));
+        const montoPres = pres ? Number(pres.montoTotal) : 0;
         const ejercidoObra = pres
             ? gastosVisibles
                 .filter((g) => Number(g.presupuesto?.idPresupuesto) === Number(pres.idPresupuesto) && g.estatusAprobacion === "APROBADO")
                 .reduce((acc, g) => acc + Number(g.monto || 0), 0)
             : 0;
-        const saldoObra = pres ? Number(pres.montoTotal) - ejercidoObra : 0;
+        const saldoObra = pres ? montoPres - ejercidoObra : 0;
         const estatusOperativo = o.estatus || "ACTIVA";
 
         return `
         <tr>
           <td><strong>${o.nombre}</strong><br><span class="text-muted">${o.ciudad}, ${o.estado || "Aguascalientes"}</span></td>
           <td><span class="badge badge-${estatusOperativo}">${estatusOperativo}</span></td>
-          <td>${pres ? formatearMoneda(pres.montoTotal) : "Sin presupuesto"}</td>
+          <td>${pres ? formatearMoneda(montoPres) : "Sin presupuesto"}</td>
           <td>${formatearMoneda(ejercidoObra)}</td>
           <td><strong>${pres ? formatearMoneda(saldoObra) : "—"}</strong></td>
+          <td>${construirBarrasComparativas(o.porcentajeAvance, ejercidoObra, montoPres)}</td>
         </tr>
       `;
       })
@@ -323,7 +319,7 @@ async function renderizarDashboard() {
     </div>
 
     <div class="card">
-      <h3>Estado Financiero por Obra</h3>
+      <h3>Estado Financiero y Avance Físico por Obra</h3>
       <div class="table-responsive">
         <table class="data-table">
           <thead>
@@ -333,10 +329,11 @@ async function renderizarDashboard() {
               <th>Presupuesto Asignado</th>
               <th>Ejercido (Aprobado)</th>
               <th>Saldo Disponible</th>
+              <th>Avance Físico vs. Financiero</th>
             </tr>
           </thead>
           <tbody>
-            ${filasResumen || `<tr><td colspan="5" class="text-muted">No hay obras asignadas para mostrar.</td></tr>`}
+            ${filasResumen || `<tr><td colspan="6" class="text-muted">No hay obras asignadas para mostrar.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -378,7 +375,7 @@ async function renderizarModuloObras() {
           <div class="form-group">
             <label for="obra-cliente">Cliente Asignado <span class="required-mark">*</span></label>
             <select id="obra-cliente" class="form-control" required>
-              ${opcionesClientes || `<option value="3">Cliente Default</option>`}
+              ${opcionesClientes || `<option value="">Sin clientes registrados</option>`}
             </select>
           </div>
 
@@ -447,6 +444,11 @@ async function renderizarModuloObras() {
             </div>
           </div>
 
+          <div class="form-group">
+            <label for="obra-avance-inicial">Avance Físico Inicial (%)</label>
+            <input type="number" id="obra-avance-inicial" class="form-control" step="0.5" min="0" max="100" value="0" />
+          </div>
+
           <button type="submit" class="btn btn-primary">Guardar Obra</button>
         </form>
       </div>
@@ -454,7 +456,7 @@ async function renderizarModuloObras() {
       <div class="card">
         <h3>Asignar Presupuesto a Obra</h3>
         <p class="text-muted" style="margin-bottom: 1rem;">
-          Define el monto autorizado para controlar el techo de gastos de la obra.
+          Define el monto autorizado para controlar el techo de gastos de la obra (relación 1 a 1).
         </p>
         <div id="presupuesto-feedback"></div>
 
@@ -491,12 +493,14 @@ async function renderizarModuloObras() {
     `}
 
     <div class="card">
-      <h3>Listado de Obras</h3>
+      <h3>Listado de Obras y Avance Físico</h3>
+      <div id="obra-tabla-feedback"></div>
       <div id="tabla-obras-container" class="table-responsive"></div>
     </div>
 
     <div class="card">
       <h3>Presupuestos Registrados</h3>
+      <div id="presupuesto-tabla-feedback"></div>
       <div id="tabla-presupuestos-container" class="table-responsive"></div>
     </div>
   `;
@@ -512,6 +516,7 @@ async function renderizarModuloObras() {
           idUsuarioCliente: document.getElementById("obra-cliente").value,
           nombre: document.getElementById("obra-nombre").value,
           descripcion: document.getElementById("obra-descripcion").value,
+          porcentajeAvance: document.getElementById("obra-avance-inicial").value,
           calleNumero: document.getElementById("obra-calle").value,
           coloniaCoto: document.getElementById("obra-colonia").value,
           codigoPostal: document.getElementById("obra-cp").value,
@@ -553,9 +558,10 @@ async function renderizarModuloObras() {
 }
 
 async function cargarTablasObrasYPresupuestos() {
-  const [obrasRaw, presupuestos] = await Promise.all([
+  const [obrasRaw, presupuestos, gastos] = await Promise.all([
     apiService.getObras(),
-    apiService.getPresupuestos()
+    apiService.getPresupuestos(),
+    apiService.getGastos()
   ]);
 
   const obras = filtrarObrasPorUsuario(obrasRaw);
@@ -566,11 +572,28 @@ async function cargarTablasObrasYPresupuestos() {
   const filasObras = obras
       .map((o) => {
         const estatusOperativo = o.estatus || "ACTIVA";
+        const avance = Number(o.porcentajeAvance || 0);
+        const pres = presupuestosVisibles.find((p) => Number(p.obra?.idObra) === Number(o.idObra));
+        const montoPres = pres ? Number(pres.montoTotal) : 0;
+        const ejercido = pres
+            ? gastos
+                .filter((g) => Number(g.presupuesto?.idPresupuesto) === Number(pres.idPresupuesto) && g.estatusAprobacion === "APROBADO")
+                .reduce((acc, g) => acc + Number(g.monto || 0), 0)
+            : 0;
+
         return `
         <tr>
           <td>#${o.idObra}</td>
           <td><strong>${o.nombre}</strong><br><span class="text-muted">${o.ciudad}, ${o.municipio}, ${o.estado || "Aguascalientes"}</span></td>
           <td>${o.fechaInicio} &rarr; ${o.fechaFinEstimada}</td>
+          <td>
+            ${construirBarrasComparativas(avance, ejercido, montoPres)}
+            ${esCliente ? "" : `
+            <div class="inline-action-group" style="margin-top: 0.45rem;">
+              <input type="number" class="inline-number-input input-avance-obra" data-id="${o.idObra}" value="${avance}" min="0" max="100" step="0.5" />
+              <button type="button" class="btn btn-dark btn-sm btn-guardar-avance" data-id="${o.idObra}">Guardar %</button>
+            </div>`}
+          </td>
           <td><span class="badge badge-${estatusOperativo}">${estatusOperativo}</span></td>
           ${esCliente ? "" : `
           <td>
@@ -594,18 +617,41 @@ async function cargarTablasObrasYPresupuestos() {
           <th>ID</th>
           <th>Obra / Ubicación</th>
           <th>Periodo</th>
+          <th>Progreso (Físico vs. Financiero)</th>
           <th>Estatus</th>
           ${esCliente ? "" : "<th>Cambiar Estatus</th>"}
         </tr>
       </thead>
-      <tbody>${filasObras || `<tr><td colspan="5" class="text-muted">Sin obras asignadas.</td></tr>`}</tbody>
+      <tbody>${filasObras || `<tr><td colspan="6" class="text-muted">Sin obras asignadas.</td></tr>`}</tbody>
     </table>
   `;
 
+  const obraTablaFeedback = document.getElementById("obra-tabla-feedback");
+
+  document.querySelectorAll(".btn-guardar-avance").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      obraTablaFeedback.innerHTML = "";
+      const id = btn.dataset.id;
+      const input = document.querySelector(`.input-avance-obra[data-id="${id}"]`);
+      try {
+        await apiService.actualizarAvanceObra(id, input.value);
+        obraTablaFeedback.innerHTML = `<div class="alert alert-success">Avance físico de obra #${id} actualizado a ${Number(input.value).toFixed(1)}%.</div>`;
+        await cargarTablasObrasYPresupuestos();
+      } catch (error) {
+        obraTablaFeedback.innerHTML = `<div class="alert alert-error">${error.message}</div>`;
+      }
+    });
+  });
+
   document.querySelectorAll(".select-estado-obra").forEach((sel) => {
     sel.addEventListener("change", async () => {
-      await apiService.actualizarEstatusObra(sel.dataset.id, sel.value);
-      await cargarTablasObrasYPresupuestos();
+      obraTablaFeedback.innerHTML = "";
+      try {
+        await apiService.actualizarEstatusObra(sel.dataset.id, sel.value);
+        await cargarTablasObrasYPresupuestos();
+      } catch (error) {
+        obraTablaFeedback.innerHTML = `<div class="alert alert-error">${error.message}</div>`;
+      }
     });
   });
 
@@ -618,6 +664,13 @@ async function cargarTablasObrasYPresupuestos() {
         <td><strong>${formatearMoneda(p.montoTotal)}</strong></td>
         <td>${p.fechaAprobacion || "—"}</td>
         <td><span class="badge badge-${p.estatus}">${p.estatus}</span></td>
+        ${esCliente ? "" : `
+        <td>
+          <div class="inline-action-group">
+            <input type="number" class="inline-number-input input-monto-pres" data-id="${p.idPresupuesto}" value="${Number(p.montoTotal)}" min="1" step="0.01" style="width: 125px;" />
+            <button type="button" class="btn btn-dark btn-sm btn-editar-pres" data-id="${p.idPresupuesto}">Modificar</button>
+          </div>
+        </td>`}
       </tr>
     `
       )
@@ -632,11 +685,28 @@ async function cargarTablasObrasYPresupuestos() {
           <th>Monto Autorizado</th>
           <th>Fecha Aprobación</th>
           <th>Estatus</th>
+          ${esCliente ? "" : "<th>Ajustar Monto</th>"}
         </tr>
       </thead>
-      <tbody>${filasPres || `<tr><td colspan="5" class="text-muted">Sin presupuestos registrados.</td></tr>`}</tbody>
+      <tbody>${filasPres || `<tr><td colspan="6" class="text-muted">Sin presupuestos registrados.</td></tr>`}</tbody>
     </table>
   `;
+
+  const presTablaFeedback = document.getElementById("presupuesto-tabla-feedback");
+  document.querySelectorAll(".btn-editar-pres").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      presTablaFeedback.innerHTML = "";
+      const id = btn.dataset.id;
+      const input = document.querySelector(`.input-monto-pres[data-id="${id}"]`);
+      try {
+        await apiService.actualizarMontoPresupuesto(id, input.value);
+        presTablaFeedback.innerHTML = `<div class="alert alert-success">Presupuesto #${id} actualizado y marcado como MODIFICADO.</div>`;
+        await cargarTablasObrasYPresupuestos();
+      } catch (error) {
+        presTablaFeedback.innerHTML = `<div class="alert alert-error">${error.message}</div>`;
+      }
+    });
+  });
 }
 
 // ============================================================================
@@ -793,7 +863,7 @@ async function cargarTablaGastos() {
 }
 
 // ============================================================================
-// 5. VISTA 4: INGRESOS
+// 5. VISTA 4: INGRESOS (CON BOTÓN DE CONCILIACIÓN)
 // ============================================================================
 async function renderizarModuloIngresos() {
   const mount = document.getElementById("ingresos-mount");
@@ -864,6 +934,7 @@ async function renderizarModuloIngresos() {
 
     <div class="card">
       <h3>Historial de Ingresos</h3>
+      <div id="ingreso-accion-feedback"></div>
       <div id="tabla-ingresos-container" class="table-responsive"></div>
     </div>
   `;
@@ -900,6 +971,7 @@ async function cargarTablaIngresos() {
   const filas = ingresos
       .map((i) => {
         const bancoNombre = i.cuentaBancaria?.nombreBanco || i.cuentaBancaria?.banco || "Cuenta #" + i.cuentaBancaria?.idCuenta;
+        const pendiente = i.estatus === "PENDIENTE";
         return `
         <tr>
           <td>#${i.idIngreso}</td>
@@ -909,6 +981,12 @@ async function cargarTablaIngresos() {
           <td>${i.fechaDeposito}</td>
           <td>${i.referencia || "—"}</td>
           <td><span class="badge badge-${i.estatus}">${i.estatus}</span></td>
+          <td>
+            ${pendiente
+              ? `<button type="button" class="btn btn-success btn-sm btn-conciliar-ingreso" data-id="${i.idIngreso}">Conciliar</button>`
+              : `<span class="text-muted">Aplicado</span>`
+            }
+          </td>
         </tr>
       `;
       })
@@ -925,11 +1003,26 @@ async function cargarTablaIngresos() {
           <th>Fecha</th>
           <th>Referencia</th>
           <th>Estatus</th>
+          <th>Acciones</th>
         </tr>
       </thead>
-      <tbody>${filas || `<tr><td colspan="7" class="text-muted">Sin ingresos registrados.</td></tr>`}</tbody>
+      <tbody>${filas || `<tr><td colspan="8" class="text-muted">Sin ingresos registrados.</td></tr>`}</tbody>
     </table>
   `;
+
+  const accionFeedback = document.getElementById("ingreso-accion-feedback");
+  document.querySelectorAll(".btn-conciliar-ingreso").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      accionFeedback.innerHTML = "";
+      try {
+        await apiService.actualizarEstatusIngreso(btn.dataset.id, "CONCILIADO");
+        accionFeedback.innerHTML = `<div class="alert alert-success">Ingreso #${btn.dataset.id} conciliado correctamente.</div>`;
+        await cargarTablaIngresos();
+      } catch (error) {
+        accionFeedback.innerHTML = `<div class="alert alert-error">${error.message}</div>`;
+      }
+    });
+  });
 }
 
 // ============================================================================
@@ -988,25 +1081,18 @@ async function renderizarModuloAdmin() {
             <input type="password" id="usr-password" class="form-control" minlength="4" required />
           </div>
 
-          <div class="grid-2" style="gap: 0.75rem;">
-            <div class="form-group">
-              <label for="usr-rfc">RFC (13 caracteres) <span class="required-mark">*</span></label>
-              <input
-                type="text"
-                id="usr-rfc"
-                class="form-control"
-                maxlength="13"
-                minlength="13"
-                placeholder="HETA060115AB1"
-                style="text-transform: uppercase;"
-                required
-              />
-            </div>
-
-            <div class="form-group">
-              <label for="usr-telefono">Teléfono (Opcional)</label>
-              <input type="tel" id="usr-telefono" class="form-control" maxlength="20" placeholder="4491234567" />
-            </div>
+          <div class="form-group">
+            <label for="usr-rfc">RFC (13 caracteres) <span class="required-mark">*</span></label>
+            <input
+              type="text"
+              id="usr-rfc"
+              class="form-control"
+              maxlength="13"
+              minlength="13"
+              placeholder="HETA060115AB1"
+              style="text-transform: uppercase;"
+              required
+            />
           </div>
 
           <button type="submit" class="btn btn-primary">Guardar Usuario</button>
@@ -1016,29 +1102,33 @@ async function renderizarModuloAdmin() {
       <div class="card">
         <h3>Registrar Cuenta Bancaria</h3>
         <p class="text-muted" style="margin-bottom: 1rem;">
-          Al escribir la CLABE de 18 dígitos se detectará automáticamente la institución bancaria.
+          Registra las cuentas receptoras de la constructora para vincular depósitos e ingresos.
         </p>
         <div id="cuenta-feedback"></div>
 
         <form id="form-nueva-cuenta" novalidate>
           <div class="form-group">
-            <label for="cta-banco">Institución Bancaria (nombreBanco) <span class="required-mark">*</span></label>
-            <input type="text" id="cta-banco" class="form-control" placeholder="Se detecta con los primeros 3 dígitos de la CLABE" required />
+            <label for="cta-banco-select">Institución Bancaria <span class="required-mark">*</span></label>
+            <select id="cta-banco-select" class="form-control">
+              <option value="BBVA México">BBVA México</option>
+              <option value="Banorte">Banorte</option>
+              <option value="Banco Santander México">Banco Santander México</option>
+              <option value="Citibanamex">Citibanamex</option>
+              <option value="HSBC México">HSBC México</option>
+              <option value="Scotiabank México">Scotiabank México</option>
+              <option value="BanBajío">BanBajío</option>
+              <option value="OTRO">Otra institución...</option>
+            </select>
+          </div>
+
+          <div class="form-group hidden" id="cta-banco-otro-group">
+            <label for="cta-banco-otro">Nombre del Banco <span class="required-mark">*</span></label>
+            <input type="text" id="cta-banco-otro" class="form-control" maxlength="50" placeholder="Ej. Inbursa" />
           </div>
 
           <div class="form-group">
-            <label for="cta-numero">Número de Cuenta <span class="required-mark">*</span></label>
-            <input type="text" id="cta-numero" class="form-control" maxlength="20" required />
-          </div>
-
-          <div class="form-group">
-            <label for="cta-clabe">CLABE Interbancaria (18 dígitos) <span class="required-mark">*</span></label>
-            <input type="text" id="cta-clabe" class="form-control" maxlength="18" minlength="18" placeholder="Ej. 012010001198456321" required />
-          </div>
-
-          <div class="form-group">
-            <label for="cta-titular">Titular de la Cuenta <span class="required-mark">*</span></label>
-            <input type="text" id="cta-titular" class="form-control" placeholder="Constructora del Centro S.A. de C.V." required />
+            <label for="cta-numero">Número de Cuenta (hasta 20 dígitos) <span class="required-mark">*</span></label>
+            <input type="text" id="cta-numero" class="form-control" maxlength="20" placeholder="Ej. 0145896321" required />
           </div>
 
           <button type="submit" class="btn btn-primary">Guardar Cuenta Bancaria</button>
@@ -1089,8 +1179,7 @@ function configurarFormularioUsuario() {
         apellidoMaterno: document.getElementById("usr-materno").value,
         correo: document.getElementById("usr-correo").value,
         password: document.getElementById("usr-password").value,
-        rfc: rfcValor,
-        telefono: document.getElementById("usr-telefono").value
+        rfc: rfcValor
       });
       feedback.innerHTML = `<div class="alert alert-success">Usuario registrado correctamente.</div>`;
       form.reset();
@@ -1103,44 +1192,49 @@ function configurarFormularioUsuario() {
 
 function configurarFormularioCuenta() {
   const form = document.getElementById("form-nueva-cuenta");
-  const inputBanco = document.getElementById("cta-banco");
-  const inputClabe = document.getElementById("cta-clabe");
+  const selectBanco = document.getElementById("cta-banco-select");
+  const grupoOtro = document.getElementById("cta-banco-otro-group");
+  const inputOtro = document.getElementById("cta-banco-otro");
+  const inputNumero = document.getElementById("cta-numero");
   const feedback = document.getElementById("cuenta-feedback");
 
-  inputClabe.addEventListener("input", () => {
-    const soloDigitos = inputClabe.value.replace(/\D/g, "").slice(0, 18);
-    if (inputClabe.value !== soloDigitos) {
-      inputClabe.value = soloDigitos;
+  selectBanco.addEventListener("change", () => {
+    if (selectBanco.value === "OTRO") {
+      grupoOtro.classList.remove("hidden");
+    } else {
+      grupoOtro.classList.add("hidden");
+      inputOtro.value = "";
     }
+  });
 
-    if (soloDigitos.length >= 3) {
-      const codigoBanco = soloDigitos.slice(0, 3);
-      const bancoDetectado = CODIGOS_BANCO_CLABE[codigoBanco];
-      if (bancoDetectado) {
-        inputBanco.value = bancoDetectado;
-      }
-    }
+  inputNumero.addEventListener("input", () => {
+    inputNumero.value = inputNumero.value.replace(/\D/g, "").slice(0, 20);
   });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     feedback.innerHTML = "";
 
-    const clabeValor = inputClabe.value.trim();
-    if (!/^\d{18}$/.test(clabeValor)) {
-      feedback.innerHTML = `<div class="alert alert-error">La CLABE interbancaria debe tener exactamente 18 dígitos numéricos.</div>`;
+    const nombreBanco = selectBanco.value === "OTRO" ? inputOtro.value.trim() : selectBanco.value;
+    const numeroCuenta = inputNumero.value.trim();
+
+    if (!nombreBanco) {
+      feedback.innerHTML = `<div class="alert alert-error">Indica el nombre de la institución bancaria.</div>`;
+      return;
+    }
+    if (!numeroCuenta) {
+      feedback.innerHTML = `<div class="alert alert-error">Ingresa el número de cuenta.</div>`;
       return;
     }
 
     try {
       await apiService.crearCuentaBancaria({
-        nombreBanco: inputBanco.value,
-        numeroCuenta: document.getElementById("cta-numero").value,
-        clabe: clabeValor,
-        titular: document.getElementById("cta-titular").value
+        nombreBanco,
+        numeroCuenta
       });
       feedback.innerHTML = `<div class="alert alert-success">Cuenta bancaria agregada correctamente.</div>`;
       form.reset();
+      grupoOtro.classList.add("hidden");
       await cargarTablaCuentas();
     } catch (error) {
       feedback.innerHTML = `<div class="alert alert-error">${error.message}</div>`;
@@ -1161,7 +1255,7 @@ async function cargarTablaUsuarios() {
         <td><span class="badge badge-BORRADOR">${u.rol.nombre}</span></td>
         <td>${u.rfc}</td>
         <td>${u.correo}</td>
-        <td>${u.telefono || "—"}</td>
+        <td><span class="badge ${u.isActivo ? "badge-ACTIVA" : "badge-CANCELADA"}">${u.isActivo ? "ACTIVO" : "INACTIVO"}</span></td>
       </tr>
     `
       )
@@ -1176,7 +1270,7 @@ async function cargarTablaUsuarios() {
           <th>Rol</th>
           <th>RFC</th>
           <th>Correo</th>
-          <th>Teléfono</th>
+          <th>Estatus</th>
         </tr>
       </thead>
       <tbody>${filasHtml}</tbody>
@@ -1195,9 +1289,7 @@ async function cargarTablaCuentas() {
         <tr>
           <td>#${c.idCuenta}</td>
           <td><strong>${bancoNombre}</strong></td>
-          <td>${c.numeroCuenta}</td>
-          <td><code>${c.clabe}</code></td>
-          <td>${c.titular}</td>
+          <td><code>${c.numeroCuenta}</code></td>
           <td><span class="badge ${c.isActivo ? "badge-ACTIVA" : "badge-CANCELADA"}">${c.isActivo ? "ACTIVA" : "INACTIVA"}</span></td>
         </tr>
       `;
@@ -1209,10 +1301,8 @@ async function cargarTablaCuentas() {
       <thead>
         <tr>
           <th>ID</th>
-          <th>Banco</th>
+          <th>Institución Bancaria</th>
           <th>Número de Cuenta</th>
-          <th>CLABE Interbancaria</th>
-          <th>Titular</th>
           <th>Estatus</th>
         </tr>
       </thead>
