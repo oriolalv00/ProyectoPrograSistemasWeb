@@ -3,8 +3,10 @@ package com.constructora.sistemaObras.service;
 import com.constructora.sistemaObras.entity.EstatusAprobacion;
 import com.constructora.sistemaObras.entity.Gasto;
 import com.constructora.sistemaObras.entity.Presupuesto;
+import com.constructora.sistemaObras.entity.Usuario;
 import com.constructora.sistemaObras.repository.GastoRepository;
 import com.constructora.sistemaObras.repository.PresupuestoRepository;
+import com.constructora.sistemaObras.security.SecurityUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,15 +25,11 @@ public class GastoService {
     }
 
     public List<Gasto> listarTodos() {
+        Usuario actual = SecurityUtils.getUsuarioAutenticado();
+        if ("CLIENTE".equals(actual.getRol().getNombre())) {
+            return gastoRepository.findByPresupuestoObraIdUsuarioCliente(actual.getIdUsuario());
+        }
         return gastoRepository.findAll();
-    }
-
-    public List<Gasto> listarPorPresupuesto(Integer idPresupuesto) {
-        return gastoRepository.findByPresupuestoIdPresupuesto(idPresupuesto);
-    }
-
-    public List<Gasto> listarPorEstatus(EstatusAprobacion estatus) {
-        return gastoRepository.findByEstatusAprobacion(estatus);
     }
 
     @Transactional
@@ -39,10 +37,17 @@ public class GastoService {
         Presupuesto presupuesto = presupuestoRepository.findById(idPresupuesto)
                 .orElseThrow(() -> new RuntimeException("Presupuesto no encontrado con ID: " + idPresupuesto));
 
+        if (gasto.getDescripcion() == null || gasto.getDescripcion().isBlank()) {
+            throw new IllegalArgumentException("La descripción del gasto es obligatoria.");
+        }
+        if (gasto.getDescripcion().trim().length() > 255) {
+            throw new IllegalArgumentException("La descripción no puede exceder 255 caracteres.");
+        }
         if (gasto.getMonto() == null || gasto.getMonto().compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("El monto del gasto debe ser mayor a cero.");
         }
 
+        gasto.setDescripcion(gasto.getDescripcion().trim());
         gasto.setPresupuesto(presupuesto);
         gasto.setEstatusAprobacion(EstatusAprobacion.PENDIENTE);
         return gastoRepository.save(gasto);

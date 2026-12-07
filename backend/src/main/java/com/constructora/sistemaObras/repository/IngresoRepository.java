@@ -10,6 +10,7 @@ import java.util.List;
 @Repository
 public interface IngresoRepository extends JpaRepository<Ingreso, Integer> {
     List<Ingreso> findByPresupuestoIdPresupuesto(Integer idPresupuesto);
+    List<Ingreso> findByPresupuestoObraIdUsuarioCliente(Integer idUsuarioCliente);
     List<Ingreso> findByCuentaBancariaIdCuenta(Integer idCuenta);
     List<Ingreso> findByEstatus(EstatusIngreso estatus);
 }
