@@ -17,8 +17,9 @@ public class Gasto {
     @JoinColumn(name = "id_presupuesto", nullable = false)
     private Presupuesto presupuesto;
 
-    @Column(name = "descripcion", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "descripcion", nullable = false, length = 255)
     private String descripcion;
+
 
     @Column(name = "monto", nullable = false, precision = 12, scale = 2)
     private BigDecimal monto;

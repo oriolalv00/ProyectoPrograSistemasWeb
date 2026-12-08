@@ -4,9 +4,11 @@ import com.constructora.sistemaObras.entity.CuentaBancaria;
 import com.constructora.sistemaObras.entity.EstatusIngreso;
 import com.constructora.sistemaObras.entity.Ingreso;
 import com.constructora.sistemaObras.entity.Presupuesto;
+import com.constructora.sistemaObras.entity.Usuario;
 import com.constructora.sistemaObras.repository.CuentaBancariaRepository;
 import com.constructora.sistemaObras.repository.IngresoRepository;
 import com.constructora.sistemaObras.repository.PresupuestoRepository;
+import com.constructora.sistemaObras.security.SecurityUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,20 +22,22 @@ public class IngresoService {
     private final PresupuestoRepository presupuestoRepository;
     private final CuentaBancariaRepository cuentaBancariaRepository;
 
-    public IngresoService(IngresoRepository ingresoRepository,
-                          PresupuestoRepository presupuestoRepository,
-                          CuentaBancariaRepository cuentaBancariaRepository) {
+    public IngresoService(
+            IngresoRepository ingresoRepository,
+            PresupuestoRepository presupuestoRepository,
+            CuentaBancariaRepository cuentaBancariaRepository
+    ) {
         this.ingresoRepository = ingresoRepository;
         this.presupuestoRepository = presupuestoRepository;
         this.cuentaBancariaRepository = cuentaBancariaRepository;
     }
 
     public List<Ingreso> listarTodos() {
+        Usuario actual = SecurityUtils.getUsuarioAutenticado();
+        if ("CLIENTE".equals(actual.getRol().getNombre())) {
+            return ingresoRepository.findByPresupuestoObraIdUsuarioCliente(actual.getIdUsuario());
+        }
         return ingresoRepository.findAll();
-    }
-
-    public List<Ingreso> listarPorPresupuesto(Integer idPresupuesto) {
-        return ingresoRepository.findByPresupuestoIdPresupuesto(idPresupuesto);
     }
 
     @Transactional
@@ -43,6 +47,10 @@ public class IngresoService {
 
         CuentaBancaria cuenta = cuentaBancariaRepository.findById(idCuenta)
                 .orElseThrow(() -> new RuntimeException("Cuenta bancaria no encontrada con ID: " + idCuenta));
+
+        if (Boolean.FALSE.equals(cuenta.getIsActiva())) {
+            throw new IllegalStateException("La cuenta bancaria seleccionada está inactiva.");
+        }
 
         if (ingreso.getMonto() == null || ingreso.getMonto().compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("El monto del ingreso debe ser mayor a cero.");
@@ -60,6 +68,11 @@ public class IngresoService {
     public Ingreso cambiarEstatus(Integer idIngreso, EstatusIngreso nuevoEstatus) {
         Ingreso ingreso = ingresoRepository.findById(idIngreso)
                 .orElseThrow(() -> new RuntimeException("Ingreso no encontrado con ID: " + idIngreso));
+
+        if (ingreso.getEstatus() == EstatusIngreso.CANCELADO) {
+            throw new IllegalStateException("No se puede modificar un ingreso CANCELADO.");
+        }
+
         ingreso.setEstatus(nuevoEstatus);
         return ingresoRepository.save(ingreso);
     }

@@ -4,13 +4,13 @@ import com.constructora.sistemaObras.entity.Ingreso;
 import com.constructora.sistemaObras.service.IngresoService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/ingresos")
-@CrossOrigin(origins = "*")
 public class IngresoController {
 
     private final IngresoService ingresoService;
@@ -20,23 +20,25 @@ public class IngresoController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'INGENIERO_RESIDENTE', 'CLIENTE')")
     public ResponseEntity<List<Ingreso>> listar() {
         return ResponseEntity.ok(ingresoService.listarTodos());
     }
 
     @PostMapping
-    public ResponseEntity<?> crear(
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'INGENIERO_RESIDENTE')")
+    public ResponseEntity<Ingreso> crear(
             @RequestParam Integer idPresupuesto,
             @RequestParam Integer idCuenta,
             @RequestBody Ingreso ingreso
     ) {
-        Object resultado = ingresoService.registrarIngreso(idPresupuesto, idCuenta, ingreso);
-        return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ingresoService.registrarIngreso(idPresupuesto, idCuenta, ingreso));
     }
 
     @PatchMapping("/{id}/estatus")
-    public ResponseEntity<?> actualizarEstatus(@PathVariable Integer id, @RequestParam String estatus) {
-        Object resultado = ingresoService.actualizarEstatus(id, estatus);
-        return ResponseEntity.ok(resultado);
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'INGENIERO_RESIDENTE')")
+    public ResponseEntity<Ingreso> actualizarEstatus(@PathVariable Integer id, @RequestParam String estatus) {
+        return ResponseEntity.ok(ingresoService.actualizarEstatus(id, estatus));
     }
 }

@@ -5,6 +5,7 @@ import com.constructora.sistemaObras.entity.Usuario;
 import com.constructora.sistemaObras.repository.RolRepository;
 import com.constructora.sistemaObras.repository.UsuarioRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,29 +17,34 @@ public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final RolRepository rolRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, RolRepository rolRepository) {
+    public UsuarioService(
+            UsuarioRepository usuarioRepository,
+            RolRepository rolRepository,
+            PasswordEncoder passwordEncoder
+    ) {
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public Usuario autenticar(String correo, String password) {
-        if (correo == null || correo.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El correo es obligatorio.");
+        if (correo == null || correo.isBlank() || password == null || password.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales inválidas.");
         }
 
         Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correo.trim())
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED, "No existe ningún usuario con ese correo."
+                        HttpStatus.UNAUTHORIZED, "Credenciales inválidas."
                 ));
 
         if (Boolean.FALSE.equals(usuario.getActivo())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "El usuario está inactivo.");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales inválidas.");
         }
 
-        if (password != null && !password.isBlank() && usuario.getPassword() != null
-                && !usuario.getPassword().equals(password)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Contraseña incorrecta.");
+        if (usuario.getPassword() == null || !passwordEncoder.matches(password, usuario.getPassword())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales inválidas.");
         }
 
         return usuario;
@@ -46,6 +52,12 @@ public class UsuarioService {
 
     public List<Usuario> listarTodos() {
         return usuarioRepository.findByIsActivoTrue();
+    }
+
+    public List<Usuario> listarClientesActivos() {
+        return usuarioRepository.findByIsActivoTrue().stream()
+                .filter(u -> "CLIENTE".equals(u.getRol().getNombre()))
+                .toList();
     }
 
     @Transactional
@@ -73,12 +85,14 @@ public class UsuarioService {
             throw new IllegalStateException("Ya existe un usuario registrado con ese RFC.");
         }
 
+        if (usuario.getPassword() == null || usuario.getPassword().trim().length() < 8) {
+            throw new IllegalArgumentException("La contraseña es obligatoria y debe tener al menos 8 caracteres.");
+        }
+
         usuario.setRol(rol);
         usuario.setCorreo(correoLimpio);
         usuario.setRfc(rfcLimpio);
-        if (usuario.getPassword() == null || usuario.getPassword().isBlank()) {
-            usuario.setPassword("Constructora2026*");
-        }
+        usuario.setPassword(passwordEncoder.encode(usuario.getPassword()));
         if (usuario.getActivo() == null) {
             usuario.setActivo(true);
         }

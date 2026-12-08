@@ -8,7 +8,7 @@ RUN mvn dependency:go-offline -B
 
 # Copiar el código fuente y compilar el proyecto
 COPY src ./src
-RUN mvn clean package -DskipTests
+RUN mvn clean package
 
 # Imagen ligera de ejecución con Java JRE
 FROM eclipse-temurin:17-jre-alpine
