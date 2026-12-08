@@ -43,10 +43,16 @@ jobs:
 
       - name: Validar sintaxis de docker-compose y construir imágenes
         run: |
-          if [ -f .env.example ]; then
-            cp .env.example .env
-          else
-            printf "MYSQL_ROOT_PASSWORD=RootCI2026Secure\nMYSQL_DATABASE=db_construction_service\nMYSQL_USER=app_constructora\nMYSQL_PASSWORD=AppCI2026Secure\nJWT_SECRET=ClaveSecretaCIActionsConstructora2026SuperSegura!\nCORS_ALLOWED_ORIGINS=http://localhost\nSEED_ADMIN_PASSWORD=Admin2026*\nSEED_RESIDENTE_PASSWORD=Residente2026*\nSEED_CLIENTE_PASSWORD=Cliente2026*\n" > .env
-          fi
+          cat <<EOF > .env
+          MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
+          MYSQL_DATABASE=db_construction_service
+          MYSQL_USER=app_constructora
+          MYSQL_PASSWORD=$(openssl rand -hex 16)
+          JWT_SECRET=$(openssl rand -hex 32)
+          CORS_ALLOWED_ORIGINS=http://localhost
+          SEED_ADMIN_PASSWORD=$(openssl rand -hex 12)
+          SEED_RESIDENTE_PASSWORD=$(openssl rand -hex 12)
+          SEED_CLIENTE_PASSWORD=$(openssl rand -hex 12)
+          EOF
           docker compose config -q
           docker compose build
